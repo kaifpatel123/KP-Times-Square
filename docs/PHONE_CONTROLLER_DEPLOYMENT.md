@@ -17,7 +17,7 @@ The `K` shortcut and QR panel use the existing phone controller UI. The hosted V
 1. Push the repository, including `render.yaml` and `tools/phone-relay.js`, to the GitHub production branch.
 2. In Render, choose **New → Blueprint**, connect `kaifpatel123/KP-Times-Square`, and deploy the Blueprint from the repository root.
 3. Confirm the service `kp-times-square-phone-relay` is a Node web service with:
-   - Build command: `corepack pnpm install --frozen-lockfile`
+   - Build command: `npm install --no-audit --no-fund`
    - Start command: `npm run phone:relay`
    - Health check path: `/healthz`
    - `PHONE_GAME_URL=https://kp-times-square.vercel.app`

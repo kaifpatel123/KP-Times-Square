@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     region: ohio
-    buildCommand: corepack pnpm install --frozen-lockfile
+    buildCommand: npm install --no-audit --no-fund
     startCommand: npm run phone:relay
     healthCheckPath: /healthz
     envVars:
