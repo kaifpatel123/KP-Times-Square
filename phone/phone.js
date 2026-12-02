@@ -83,9 +83,28 @@ function loadSocketClient() {
 async function connect() {
   try { await loadSocketClient(); } catch (e) { gateNote(e.message); refresh(); return; }
   if (typeof io !== 'function') { gateNote('The controller could not load. Reload this page.'); return; }
-  const options = { path: relay ? '/io' : '/__phone/io', transports: ['websocket', 'polling'] };
+  const options = { path: relay ? '/io' : '/__phone/io', transports: ['websocket', 'polling'], tryAllTransports: true };
   const socket = net.socket = relay ? io(relay, options) : io(options);
-  socket.on('connect', () => { net.denied = null; socket.emit('register', 'controller', session ? { session, key: code } : { k: code }); refresh(); });
+  socket.on('connect', async () => {
+    net.denied = null;
+    try {
+      let pairingKey = code;
+      if (relay && session) {
+        const endpoint = new URL('/pairing', relay); endpoint.searchParams.set('session', session);
+        const response = await fetch(endpoint, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`Relay returned HTTP ${response.status}`);
+        const pairing = await response.json();
+        if (!pairing.ok || typeof pairing.key !== 'string') throw new Error(pairing.error || 'Relay returned an invalid pairing response.');
+        pairingKey = pairing.key;
+      }
+      if (!socket.connected) return;
+      socket.emit('register', 'controller', session ? { session, key: pairingKey } : { k: code });
+      gateNote('');
+    } catch (error) {
+      gateNote(String(error && error.message || error));
+    }
+    refresh();
+  });
   socket.on('disconnect', () => { net.slot = false; net.game = false; releaseAll(); refresh(); });
   socket.on('connect_error', () => refresh());
   socket.on('slot', () => { net.slot = true; refresh(); });

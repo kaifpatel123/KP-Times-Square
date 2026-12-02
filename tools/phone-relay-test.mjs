@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Server } from 'socket.io';
 import { io as connect } from 'socket.io-client';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -72,6 +75,30 @@ async function register(socket, role, data) {
   await presence;
 }
 
+async function testTransportFallback() {
+  const server = http.createServer();
+  const relay = new Server(server, {
+    path: '/io',
+    cors: { origin },
+    allowRequest: (req, callback) => callback(null, req._query.transport !== 'websocket'),
+  });
+  await new Promise((resolve, reject) => server.listen(0, '127.0.0.1', resolve).once('error', reject));
+  const socket = connect(`http://127.0.0.1:${server.address().port}`, {
+    path: '/io',
+    transports: ['websocket', 'polling'],
+    tryAllTransports: true,
+    reconnection: false,
+    extraHeaders: { Origin: origin },
+  });
+  try {
+    await waitFor(socket, 'connect');
+    assert.equal(socket.io.engine.transport.name, 'polling');
+  } finally {
+    socket.disconnect();
+    await new Promise((resolve) => relay.close(resolve));
+  }
+}
+
 try {
   let ready = false;
   for (let attempt = 0; attempt < 50; attempt++) {
@@ -103,7 +130,10 @@ try {
   gameB.emit('feedback', { type: 'state', mode: 'car' });
   assert.deepEqual(await receivedFeedback, { type: 'state', mode: 'car' });
 
-  console.log('Phone relay test passed: pairing, origin checks, and isolated game/controller sessions.');
+  assert.match(fs.readFileSync(path.join(root, 'src/phone/link.js'), 'utf8'), /tryAllTransports:\s*true/);
+  assert.match(fs.readFileSync(path.join(root, 'phone/phone.js'), 'utf8'), /tryAllTransports:\s*true/);
+  await testTransportFallback();
+  console.log('Phone relay test passed: pairing, origin checks, isolated sessions, and polling fallback.');
 } finally {
   for (const socket of sockets) socket.disconnect();
   if (child.exitCode === null) {

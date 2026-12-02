@@ -113,9 +113,16 @@ export function makePhone(G) {
   // ---- the relay ------------------------------------------------------------------------------------------------------
   const pings = new Map(); let pingId = 0;
   function connect() {
-    const options = { path: RELAY_URL ? '/io' : IO_PATH, transports: ['websocket', 'polling'] };
+    const options = { path: RELAY_URL ? '/io' : IO_PATH, transports: ['websocket', 'polling'], tryAllTransports: true };
     socket = RELAY_URL ? io(RELAY_URL, options) : io(options);
-    socket.on('connect', () => { socket.emit('register', 'game', RELAY_URL ? { session, key: pairing?.key } : undefined); lastSent = ''; });
+    socket.on('connect', async () => {
+      if (RELAY_URL) {
+        await loadPairing();
+        if (!socket.connected || !pairing?.ok) return;
+      }
+      socket.emit('register', 'game', RELAY_URL ? { session, key: pairing.key } : undefined);
+      lastSent = '';
+    });
     socket.on('presence', (p) => {
       const was = api.connected; api.connected = p.controller > 0;
       if (api.connected && !was) {
