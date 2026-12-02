@@ -80,6 +80,8 @@ Controller and phone input are exposed through `G.input.pad` and `G.input.padDow
 
 Phone input is merged in `src/core/input.js`; gameplay code must not read the Socket.IO socket directly.
 
+The local Vite server provides the phone relay during development. Static production builds need `VITE_PHONE_RELAY_URL` set to a separately hosted Socket.IO relay; the phone page is copied to `/phone/` during the build. `tools/phone-relay.js` is the relay service entry point, with its Render Blueprint in `render.yaml`. The relay uses short-lived, per-game sessions so multiple game-and-phone pairs do not share controller state.
+
 ## Cleanup and disposal
 
 Modules that create document elements or listeners must remove or detach them when possible. Shared resources from `G.assets` must not be disposed while another module may still use them.

@@ -104,8 +104,16 @@ function servePage(req, res, name) {
 export function phonePlugin() {
   return {
     name: 'runoff-phone',
-    // The game only looks for the relay on the dev server. A build has no relay, so the phone code stays asleep there.
-    config: (_c, env) => ({ define: { __RUNOFF_PHONE__: JSON.stringify(env.command === 'serve' && !env.isPreview) } }),
+    config: (_c, env) => ({
+      define: {
+        __RUNOFF_PHONE__: JSON.stringify((env.command === 'serve' && !env.isPreview) || env.command === 'build'),
+        __RUNOFF_PHONE_LOCAL__: JSON.stringify(env.command === 'serve' && !env.isPreview),
+        __RUNOFF_PHONE_RELAY__: JSON.stringify(process.env.VITE_PHONE_RELAY_URL || ''),
+      },
+    }),
+    writeBundle(options) {
+      if (options.dir) fs.cpSync(PAGE_DIR, path.join(options.dir, 'phone'), { recursive: true });
+    },
     async configureServer(server) {
       if (!server.httpServer) return;
       const [{ Server }, QRCode] = await Promise.all([import('socket.io'), import('qrcode')]);

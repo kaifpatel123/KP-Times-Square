@@ -7,10 +7,12 @@
 //
 // Only on the dev server: a build has no relay, so there this module does nothing (the plugin defines __RUNOFF_PHONE__).
 // Test pages leave it off unless asked, so the other suites never open a connection.
-/* global __RUNOFF_PHONE__, io */
+/* global __RUNOFF_PHONE__, __RUNOFF_PHONE_LOCAL__, __RUNOFF_PHONE_RELAY__, io */
 import { hit } from '../game/bindings.js';
 
 const IO_PATH = '/__phone/io';
+const LOCAL_RELAY = typeof __RUNOFF_PHONE_LOCAL__ !== 'undefined' && __RUNOFF_PHONE_LOCAL__;
+const RELAY_URL = typeof __RUNOFF_PHONE_RELAY__ !== 'undefined' ? __RUNOFF_PHONE_RELAY__.replace(/\/+$/, '') : '';
 const FONT = '"Avenir Next Condensed", "DIN Condensed", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
 // what a phone may send: the controller's button names, and three keys from its settings sheet
 const BUTTONS = new Set(['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right']);
@@ -54,14 +56,15 @@ export function makePhone(G) {
   if (!wanted) return api;
   api.available = true;
   const I = G.input, world = () => G.game?.world;
-  let socket = null, pairing = null, urlIndex = 0, used = false;
+  const session = RELAY_URL ? (crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('')) : '';
+  let socket = null, pairing = null, urlIndex = 0, used = false, clientLoading = null;
   try { used = localStorage.getItem('runoff.phone.used') === '1'; } catch { /* no storage: ask every time */ }
 
   // ---- the QR panel, and two small lines: "K: phone" on the title screen, "click for sound" when a phone started the game
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
   const root = document.createElement('div'); root.id = 'phone-ui';
   root.innerHTML = `<div id="phone-panel"><button class="close" type="button"><kbd>K</kbd>Close</button><div class="lbl">Phone controller</div><h2>Scan to play<br>with your phone</h2>
-    <img class="qr" alt="QR code for the phone controller" src=""><ol><li>Put the phone on the same Wi-Fi as this computer.</li><li>Point its camera at the code and open the link.</li>
+    <img class="qr" alt="QR code for the phone controller" src=""><ol><li class="network"></li><li>Point its camera at the code and open the link.</li>
     <li class="cert">The first time, the phone warns that the connection is not private. Choose <b>Show details</b>, then <b>visit this website</b> (iPhone), or <b>Advanced</b>, then <b>Proceed</b> (Android).</li></ol>
     <div class="url"></div><button class="other" type="button" hidden>Try another address</button><div class="st"><i></i><span>Waiting for a phone</span></div></div>
     <div id="phone-hint"><kbd>K</kbd><span>Play with your phone</span></div><div id="phone-sound">Click this window once for sound</div>`;
@@ -73,12 +76,30 @@ export function makePhone(G) {
     const u = pairing?.urls?.[urlIndex % (pairing.urls.length || 1)];
     $('.qr').src = u ? u.qr : ''; $('.url').textContent = u ? u.url : '';
     $('.other').hidden = !(pairing?.urls?.length > 1);
-    $('.cert').style.display = pairing && pairing.secure === false ? 'none' : '';
+    $('.network').textContent = RELAY_URL
+      ? 'Both devices need internet access; they do not need the same Wi-Fi.'
+      : LOCAL_RELAY ? 'Put the phone on the same Wi-Fi as this computer.' : 'Online phone control needs a relay configured for this deployment.';
+    $('.cert').style.display = LOCAL_RELAY && pairing?.ok && pairing.secure !== false ? '' : 'none';
     hint.classList.toggle('linked', api.connected); hint.querySelector('span').textContent = api.connected ? 'Phone connected' : 'Play with your phone';
   }
   async function loadPairing() {
-    try { pairing = await (await fetch('/__phone/pairing', { cache: 'no-store', headers: { 'X-Runoff-Phone': '1' } })).json(); } catch (e) { pairing = { ok: false, error: String(e && e.message || e) }; }
-    paintPanel(); return pairing;
+    try {
+      if (RELAY_URL) {
+        const endpoint = new URL('/pairing', RELAY_URL); endpoint.searchParams.set('session', session);
+        const response = await fetch(endpoint, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`Relay returned HTTP ${response.status}`);
+        const data = await response.json();
+        pairing = data.ok ? { ...data, urls: [{ url: data.url, qr: data.qr }] } : data;
+      } else if (LOCAL_RELAY) {
+        const response = await fetch('/__phone/pairing', { cache: 'no-store', headers: { 'X-Runoff-Phone': '1' } });
+        pairing = await response.json();
+      } else {
+        pairing = { ok: false, error: 'Online phone control is not configured for this deployment.' };
+      }
+    } catch (e) { pairing = { ok: false, error: String(e && e.message || e) }; }
+    paintPanel();
+    if (pairing?.ok) loadClient();
+    return pairing;
   }
   let closeAt = 0;
   api.open = () => { api.panel = true; panel.classList.add('on'); closeAt = 0; paintPanel(); if (!pairing || !pairing.ok) loadPairing(); };
@@ -92,8 +113,9 @@ export function makePhone(G) {
   // ---- the relay ------------------------------------------------------------------------------------------------------
   const pings = new Map(); let pingId = 0;
   function connect() {
-    socket = io({ path: IO_PATH, transports: ['websocket', 'polling'] });
-    socket.on('connect', () => { socket.emit('register', 'game'); lastSent = ''; });
+    const options = { path: RELAY_URL ? '/io' : IO_PATH, transports: ['websocket', 'polling'] };
+    socket = RELAY_URL ? io(RELAY_URL, options) : io(options);
+    socket.on('connect', () => { socket.emit('register', 'game', RELAY_URL ? { session, key: pairing?.key } : undefined); lastSent = ''; });
     socket.on('presence', (p) => {
       const was = api.connected; api.connected = p.controller > 0;
       if (api.connected && !was) {
@@ -118,12 +140,28 @@ export function makePhone(G) {
     socket.on('command', (c) => { if (c && c.type === 'key' && KEYS.has(c.code)) I.remote.key(c.code); });
     socket.on('pong-probe', (d) => { const t0 = pings.get(d && d.id); if (t0 === undefined) return; pings.delete(d.id); api.rtt = api.rtt == null ? performance.now() - t0 : api.rtt * 0.7 + (performance.now() - t0) * 0.3; if (api.panel) paintPanel(); });
   }
+  function loadClient() {
+    if (clientLoading) return clientLoading;
+    clientLoading = new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = RELAY_URL ? new URL('/io/socket.io.js', RELAY_URL).href : IO_PATH + '/socket.io.js';
+      script.onload = () => {
+        try { connect(); resolve(); }
+        catch (e) { console.warn('[phone] relay unavailable: ' + (e && e.message || e)); resolve(); }
+      };
+      script.onerror = () => {
+        pairing = { ok: false, error: 'Could not load the phone relay client.' };
+        paintPanel(); resolve();
+      };
+      document.head.appendChild(script);
+    });
+    return clientLoading;
+  }
   api.packets = 0;
-  const script = document.createElement('script'); script.src = IO_PATH + '/socket.io.js';
-  script.onload = () => { try { connect(); } catch (e) { console.warn('[phone] relay unavailable: ' + (e && e.message || e)); } };
-  script.onerror = () => { api.available = false; root.remove(); };
-  document.head.appendChild(script);
-  if (used) loadPairing();   // (a phone that still has the page open reconnects by itself once its server is up)
+  if (LOCAL_RELAY) {
+    loadClient();
+    if (used) loadPairing();
+  } else if (RELAY_URL) loadPairing();
 
   // ---- what the phone is told ------------------------------------------------------------------------------------------
   // mode picks its layout: 'title', 'foot', 'car', 'menu' (the pause screen) or 'down' (WASTED / BUSTED).

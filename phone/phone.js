@@ -63,14 +63,29 @@ window.visualViewport?.addEventListener('resize', layout);
 window.addEventListener('orientationchange', () => setTimeout(layout, 60));
 
 // ---- the connection --------------------------------------------------------------------------------------------------
-const code = new URLSearchParams(location.search).get('k') || '';
+const params = new URLSearchParams(location.search);
+const code = params.get('k') || '';
+const session = params.get('session') || '';
+const relay = (params.get('r') || '').replace(/\/+$/, '');
 const net = { socket: null, slot: false, game: false, denied: null, rtt: null, sent: 0 };
 const game = { mode: 'title', busy: false };   // the last state the game sent
 let started = false;
-function connect() {
+function loadSocketClient() {
+  if (typeof io === 'function') return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = relay ? new URL('/io/socket.io.js', relay).href : '/__phone/io/socket.io.js';
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('Could not load the controller relay.'));
+    document.head.appendChild(script);
+  });
+}
+async function connect() {
+  try { await loadSocketClient(); } catch (e) { gateNote(e.message); refresh(); return; }
   if (typeof io !== 'function') { gateNote('The controller could not load. Reload this page.'); return; }
-  const socket = net.socket = io({ path: '/__phone/io', transports: ['websocket', 'polling'] });
-  socket.on('connect', () => { net.denied = null; socket.emit('register', 'controller', { k: code }); refresh(); });
+  const options = { path: relay ? '/io' : '/__phone/io', transports: ['websocket', 'polling'] };
+  const socket = net.socket = relay ? io(relay, options) : io(options);
+  socket.on('connect', () => { net.denied = null; socket.emit('register', 'controller', session ? { session, key: code } : { k: code }); refresh(); });
   socket.on('disconnect', () => { net.slot = false; net.game = false; releaseAll(); refresh(); });
   socket.on('connect_error', () => refresh());
   socket.on('slot', () => { net.slot = true; refresh(); });
@@ -292,7 +307,7 @@ function refresh() {
   if (net.denied === 'code') { h.textContent = 'Scan the code again'; p.textContent = 'This address is out of date. Scan the QR code on the game once more.'; go.style.display = 'none'; }
   else if (net.denied === 'replaced') { h.textContent = 'Another phone took over'; p.textContent = 'Only one phone plays at a time.'; go.style.display = ''; go.textContent = 'Take it back'; go.disabled = false; }
   else if (!started) { h.textContent = 'Hold your phone sideways'; p.textContent = 'Left thumb moves. Right thumb looks and shoots. In a car, tilt the phone to steer.'; go.style.display = ''; go.textContent = 'Start'; go.disabled = false; }
-  else if (!linked) { h.textContent = 'Connecting'; p.textContent = 'Looking for the game on your computer. Both need to be on the same Wi-Fi.'; go.style.display = 'none'; }
+  else if (!linked) { h.textContent = 'Connecting'; p.textContent = relay ? 'Keep this tab open while the game connects.' : 'Looking for the game on your computer. Both need to be on the same Wi-Fi.'; go.style.display = 'none'; }
   else { h.textContent = 'Waiting for the game'; p.textContent = 'Open the game on your computer. This screen changes as soon as it is there.'; go.style.display = 'none'; }
   gateNote(started ? motion.why : '');
   // the connection, top left

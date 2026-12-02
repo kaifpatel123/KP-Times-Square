@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: kp-times-square-phone-relay
+    runtime: node
+    plan: free
+    region: ohio
+    buildCommand: corepack pnpm install --frozen-lockfile
+    startCommand: npm run phone:relay
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: PHONE_GAME_URL
+        value: https://kp-times-square.vercel.app
+      - key: PHONE_ALLOWED_ORIGINS
+        value: https://kp-times-square.vercel.app

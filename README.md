@@ -66,10 +66,13 @@ You can use your phone as the controller: tilt it to steer.
 3. Scan the code with your phone's camera.
 4. Your phone warns that the connection is not private, because the game makes its own certificate. Accept the warning to continue.
 
-## Credits and licence
+### Phone controller on the hosted Vercel game
 
-The code is released under the [MIT licence](LICENSE). The MIT licence does not cover the assets. Each asset keeps its own licence, listed in [CREDITS.md](CREDITS.md). The title artwork and Port Authority textures are not licensed for reuse.
+The local Vite server includes its own phone relay. A static Vercel deployment needs a separate realtime relay service:
 
-Some code comments mention build tools and asset sources that are not part of this repository.
+1. In Render, create a **Blueprint** from this repository and deploy `render.yaml`.
+2. Copy the relay service's public URL, such as `https://kp-times-square-phone-relay.onrender.com`.
+3. In Vercel, open the project's **Settings → Environment Variables** and add `VITE_PHONE_RELAY_URL` with that URL for **Production**.
+4. Redeploy the Vercel project. Press **K** in the hosted game and scan the QR code. Both devices need internet access, but not the same Wi-Fi.
 
-This is a fan project. It is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. Grand Theft Auto is their trademark.
+The Render service allows the production game origin configured in `render.yaml`. If the Vercel production domain changes, update `PHONE_ALLOWED_ORIGINS` there and redeploy the relay. The free Render service may sleep when idle, so the first connection can take a little longer.
