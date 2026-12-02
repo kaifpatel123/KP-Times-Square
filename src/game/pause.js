@@ -102,6 +102,18 @@ export function makePause(G, world) {
       // what the last seconds of play ran at, and with which setting (so the gain can be seen: toggle, play a little, pause again)
       sub: () => (pausedStats ? `${pausedStats.avg} fps, 1% low ${pausedStats.low} · last ${pausedStats.secs} s of play, upscaling ${pausedStats.up ? 'on' : 'off'}` : 'Play a few seconds for a frame rate') },
     { id: 'fps', label: 'Frame rate counter', value: () => (meterOn ? 'On' : 'Off'), act: () => setMeter(!meterOn), adjust: () => setMeter(!meterOn) },
+    { id: 'quality', label: 'Graphics quality', value: () => G.quality.name.charAt(0).toUpperCase() + G.quality.name.slice(1),
+      act: () => {
+        const names = ['low', 'medium', 'high', 'ultra', 'cinematic'];
+        const i = names.indexOf(G.quality.name);
+        G.setQuality(names[(i + 1) % names.length]);
+      },
+      adjust: (d) => {
+        const names = ['low', 'medium', 'high', 'ultra', 'cinematic'];
+        const i = names.indexOf(G.quality.name);
+        G.setQuality(names[(i + d + names.length) % names.length]);
+      }
+    },
     // the QR code that connects a phone as the controller (src/phone/link.js; only where the dev server's relay is running)
     { id: 'phone', label: 'Phone controller', when: () => !!G.phone?.available, value: () => (G.phone.connected ? 'Connected' : G.phone.panel ? 'Scan the code' : 'Show the code'), act: () => G.phone.toggle() },
     { id: 'restart', label: 'Restart', value: () => (world.mission?.phase === 'playing' || world.mission?.failedIn === 'mission' ? 'the mission' : 'free roam'), act: () => { api.restarting = true; world.mission?.restart?.(world.mission.phase === 'playing' || undefined); } },

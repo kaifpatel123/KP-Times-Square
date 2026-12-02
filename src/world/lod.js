@@ -2,12 +2,16 @@
 // `range`), and every static mesh a world module merged for the whole level is split along them. A cell's
 // modelled detail (facades, kerbside furniture, lamp posts) is drawn while the camera is within `range` of the
 // cell; further away it is hidden and the backdrop's facade shader draws the cell's buildings instead (one
-// instanced box per lot, src/world/backdrop/city.js `proxies`). Ground surfaces (roads, pavements, plazas) are
-// split too but always drawn, so the frustum still culls them cell by cell.
+// instanced box per lot, src/world/backdrop/city.js `proxies`). Ground surfaces are split too and kept resident
+// over a longer distance to avoid road gaps. Distant cell chunks are detached and their owned GPU buffers released;
+// their CPU geometry remains cached for reuse when the player returns.
 // A level without cells (downtown, Times Square on its own) gets none of this: every call is a no-op.
 import * as THREE from 'three';
 
 const HYST = 24;   // metres of hysteresis, so a camera standing on a cell's range does not flip it every frame
+const STREAM_MARGIN = 300;
+const GROUND_STREAM_MARGIN = 700;
+const STREAM_HYST = 64;
 
 export function makeLod(G) {
   const cells = (G.level.cells || []).map((c, i) => ({ ...c, i, near: true, dist: 0, objs: [] }));
@@ -60,7 +64,7 @@ export function makeLod(G) {
       const m = new THREE.Mesh(geo, mesh.material);
       m.name = cell === 0 ? mesh.name : mesh.name + '@' + cells[cell].id;   // (the first cell's part keeps the name: tools find meshes by it)
       m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; m.renderOrder = mesh.renderOrder;
-      m.layers.mask = mesh.layers.mask; m.frustumCulled = mesh.frustumCulled; m.userData = { ...mesh.userData, lodCell: cells[cell].id };
+      m.layers.mask = mesh.layers.mask; m.frustumCulled = mesh.frustumCulled; m.userData = { ...mesh.userData, lodCell: cells[cell].id, lodOwnedGeometry: true };
       m.position.copy(mesh.position); m.quaternion.copy(mesh.quaternion); m.scale.copy(mesh.scale);
       if (mesh.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) m.onBeforeRender = mesh.onBeforeRender;
       track(m, cell, mode, range);
@@ -104,18 +108,43 @@ export function makeLod(G) {
     const c = cells[typeof cell === 'number' ? cell : cells.findIndex((q) => q.id === cell)];
     if (!c) return;
     obj.userData.lodCell = c.id;
-    if (mode !== 'ground') c.objs.push({ obj, mode, range: Math.min(range ?? c.range, c.range), near: null });
+    c.objs.push({
+      obj, mode, range: Math.min(range ?? c.range, c.range), near: null,
+      streamRange: c.range + (mode === 'ground' ? GROUND_STREAM_MARGIN : STREAM_MARGIN),
+      resident: true, parent: null,
+    });
+  }
+
+  function releaseGpu(e) {
+    const obj = e.obj;
+    if (obj.userData.lodOwnedGeometry) obj.geometry.dispose();
+    if (obj.isInstancedMesh) {
+      obj.instanceMatrix.dispose();
+      obj.instanceColor?.dispose();
+    }
+  }
+  function setResident(e, resident) {
+    const obj = e.obj;
+    if (resident) {
+      const parent = e.parent || obj.parent;
+      if (parent && obj.parent !== parent) parent.add(obj);
+      obj.visible = e.mode === 'ground' || (e.mode === 'far' ? !e.near : e.near);
+    } else {
+      if (obj.parent) { e.parent = obj.parent; obj.parent.remove(obj); }
+      obj.visible = false;
+      releaseGpu(e);
+    }
+    e.resident = resident;
   }
 
   const cp = new THREE.Vector3();
-  // Once, before the first frame: draw every cell's detail into a 1-pixel target, so its buffers are on the GPU and its
-  // shaders compiled before the player first comes near it (otherwise the first sight of a street is a long frame).
+  // Warm resident cell chunks into a 1-pixel target before the first normal frame.
   let warmed = false;
   function prewarm() {
     warmed = true;
     const R = G.renderer; if (!R) return;
     const rt = new THREE.WebGLRenderTarget(1, 1), objs = [], prevRT = R.getRenderTarget();
-    for (const c of cells) for (const e of c.objs) { objs.push([e.obj, e.obj.visible, e.obj.frustumCulled]); e.obj.visible = true; e.obj.frustumCulled = false; }
+    for (const c of cells) for (const e of c.objs) if (e.resident) { objs.push([e.obj, e.obj.visible, e.obj.frustumCulled]); e.obj.visible = true; e.obj.frustumCulled = false; }
     try { R.setRenderTarget(rt); R.render(G.scene, G.camera); } catch (err) { console.warn('[lod] prewarm: ' + (err && err.message)); }
     R.setRenderTarget(prevRT);
     for (const [o, v, f] of objs) { o.visible = v; o.frustumCulled = f; }
@@ -130,14 +159,31 @@ export function makeLod(G) {
       c.dist = d;
       c.near = c.near ? d < c.range + HYST : d < c.range;
       for (const e of c.objs) {
-        const near = e.near ? d < e.range + HYST : d < e.range;
-        if (near === e.near) continue;
-        e.near = near; e.obj.visible = e.mode === 'far' ? !near : near;
+        if (e.mode !== 'ground') {
+          const near = e.near ? d < e.range + HYST : d < e.range;
+          if (near !== e.near) { e.near = near; e.obj.visible = e.mode === 'far' ? !near : near; }
+        }
+        const resident = e.resident
+          ? d < e.streamRange + STREAM_HYST
+          : d < e.streamRange - STREAM_HYST;
+        if (resident !== e.resident) setResident(e, resident);
       }
     }
   }
+  function stats() {
+    let totalChunks = 0, residentChunks = 0;
+    const residentCells = [], partiallyStreamedCells = [], streamedCells = [];
+    for (const c of cells) {
+      let active = false;
+      for (const e of c.objs) { totalChunks++; if (e.resident) { residentChunks++; active = true; } }
+      if (active) residentCells.push(c.id);
+      if (active && c.objs.some((e) => !e.resident)) partiallyStreamedCells.push(c.id);
+      if (c.objs.length && !active) streamedCells.push(c.id);
+    }
+    return { enabled: on, totalCells: cells.length, residentCells, partiallyStreamedCells, streamedCells, totalChunks, residentChunks, streamedChunks: totalChunks - residentChunks };
+  }
   const api = {
-    on, cells, cellAt, split, splitInstanced, splitGroup, track, update,
+    on, cells, cellAt, split, splitInstanced, splitGroup, track, update, stats,
     // (for the checks) which cells are drawn in detail right now
     nearCells() { return cells.filter((c) => c.near).map((c) => c.id); },
   };

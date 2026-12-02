@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024" role="img" aria-labelledby="title description">
+  <title id="title">KP: Times Square</title>
+  <desc id="description">KP: Times Square, an open-world game set in New York City.</desc>
+  <defs>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f5c46b"/>
+      <stop offset=".52" stop-color="#ff925f"/>
+      <stop offset="1" stop-color="#ed5d68"/>
+    </linearGradient>
+    <linearGradient id="kp" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffefa"/>
+      <stop offset="1" stop-color="#cfd5df"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#e55e51" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#e55e51" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1536" height="1024" rx="40" fill="#090c12"/>
+  <ellipse cx="768" cy="790" rx="650" ry="310" fill="url(#glow)"/>
+  <path d="M150 804h1236" stroke="#fff" stroke-opacity=".1" stroke-width="2"/>
+  <g fill="#111722" stroke="#26303c" stroke-width="3">
+    <path d="M180 800V620h100v180zm125 0V548h126v252zm155 0V660h84v140zm106 0V500h142v300zm168 0V590h94v210zm120 0V525h138v275zm164 0V615h99v185zm122 0V555h113v245z"/>
+  </g>
+  <g fill="#f5bd67" opacity=".68">
+    <path d="M198 646h12v18h-12zm34 0h12v18h-12zm34 0h12v18h-12zm-34 40h12v18h-12zm168-102h14v22h-14zm40 0h14v22h-14zm-40 46h14v22h-14zm191-112h16v23h-16zm44 0h16v23h-16zm44 0h16v23h-16zm-44 47h16v23h-16zm181 40h13v20h-13zm38 0h13v20h-13zm162-62h15v21h-15zm43 0h15v21h-15zm43 0h15v21h-15zm-43 45h15v21h-15zm164 47h12v18h-12zm36 0h12v18h-12z"/>
+  </g>
+  <text x="768" y="420" fill="url(#kp)" font-family="Arial,Helvetica,sans-serif" font-size="300" font-weight="900" letter-spacing="-12" text-anchor="middle">KP:</text>
+  <path d="M470 468h596" stroke="url(#accent)" stroke-width="5"/>
+  <text x="768" y="620" fill="url(#accent)" font-family="Arial,Helvetica,sans-serif" font-size="112" font-weight="700" letter-spacing="3" text-anchor="middle">Times Square</text>
+  <text x="768" y="690" fill="#aeb7c4" font-family="Arial,Helvetica,sans-serif" font-size="28" font-weight="600" letter-spacing="12" text-anchor="middle">NEW YORK CITY</text>
+</svg>

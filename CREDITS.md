@@ -11,7 +11,9 @@ The code's MIT licence does not cover these assets. The CC0 and OFL assets keep 
 ## Other assets
 
 - **Font** (`public/assets/ui/fonts/ChangaOne-Regular.ttf`): Changa One by Eduardo Tunni, under the SIL Open Font License 1.1 ([licence text](public/assets/ui/fonts/ChangaOne-OFL.txt)).
-- **Title artwork** (`public/assets/ui/times-square-title.webp`): made for this game, in the style of the Grand Theft Auto logo. Grand Theft Auto is a trademark of Take-Two Interactive.
+- **Current title artwork** (`public/assets/ui/kp-times-square-title.svg`): original vector artwork created for KP: Times Square.
+- **Current favicons** (`public/favicon.svg`, `public/favicon.ico`): original KP: Times Square icon artwork.
+- **Legacy title artwork (unused)** (`public/assets/ui/times-square-title.webp`): retained from the previous game title; made for this game in the style of the Grand Theft Auto logo. Grand Theft Auto is a trademark of Take-Two Interactive.
 
 The original asset inventory lists the source and licence for each item. The Port Authority photograph and campaign art have separate credits above.
 

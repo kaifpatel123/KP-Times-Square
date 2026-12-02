@@ -2,7 +2,7 @@
 // See docs/CONTRACT.md for the interface every module implements.
 import * as THREE from 'three';
 import { brandImage } from './core/brand.js';
-import { readParams, makeRng, makeEvents, pickQuality } from './core/util.js';
+import { readParams, makeRng, makeEvents, pickQuality, autoQuality } from './core/util.js';
 import { makeAssets } from './core/assets.js';
 import { makeCollision } from './core/collision.js';
 import { makeInput } from './core/input.js';
@@ -57,6 +57,12 @@ const moduleLoaders = {}, showcaseLoaders = {};
 
 async function main() {
   const params = readParams();
+  if (!params.q) {
+    try {
+      const savedQuality = localStorage.getItem('runoff.quality');
+      if (savedQuality) params.q = savedQuality;
+    } catch {}
+  }
   const levelId = LEVELS[params.level] ? params.level : params.show ? 'downtown' : LEVEL_DEFAULT;
   if (params.level && !LEVELS[params.level]) console.warn('[boot] unknown level "' + params.level + '", using ' + levelId);
   const { level, surfaceAt, groundY } = await LEVELS[levelId]();
@@ -76,7 +82,7 @@ async function main() {
     rng: makeRng(Number(params.seed || level.seed)),
     events: makeEvents(),
     time: { t: 0, dt: 0, frame: 0 },
-    quality: pickQuality(params.q || (testMode ? 'test' : 'high')),
+    quality: pickQuality(params.q || (testMode ? 'test' : autoQuality())),
     assets: makeAssets(),
     collision: makeCollision(),
     input: makeInput(canvas, { padLook: params.padlook, phoneSpread: params.phonespread }),
@@ -97,7 +103,7 @@ async function main() {
   G.onUpdate = (fn, order = 0, label = 'anon') => { updaters.push({ fn, order, label, failed: false }); updaters.sort((a, b) => a.order - b.order); };
   // level of detail by cell, for a level that is cut into cells (src/world/lod.js; ?lod=0 draws everything)
   G.lod = makeLod(G);
-  G.onUpdate(() => G.lod.update(), 950, 'lod');
+  G.onUpdate(() => { if (G.time.frame <= 2 || G.time.frame % 6 === 0) G.lod.update(); }, 950, 'lod');
 
   // -- named camera shots --------------------------------------------------------------------
   const shotDefs = new Map(Object.entries(level.shots));
@@ -282,8 +288,69 @@ async function main() {
   window.__stats = () => ({
     ...(G.render.stats ? G.render.stats() : {}), pipeline: G.render.kind || 'full', mats: G.mats.isStub ? 'stub' : 'real',
     fps: fpsAvg ? +(1 / fpsAvg).toFixed(1) : 0, frames: window.__frames, mods: Object.keys(G.mods),
-    state: G.game && G.game.debugState ? G.game.debugState() : null, errors: window.__errors.length, tod: G.tod.name,
+    state: G.game && G.game.debugState ? G.game.debugState() : null, streaming: G.lod.stats(), errors: window.__errors.length, tod: G.tod.name,
   });
+
+  G.setQuality = (name) => {
+    const allowed = new Set(['low', 'medium', 'high', 'ultra', 'cinematic']);
+    if (!allowed.has(name)) return false;
+    try { localStorage.setItem('runoff.quality', name); } catch {}
+    const url = new URL(location.href);
+    url.searchParams.set('q', name);
+    location.assign(url.href);
+    return true;
+  };
+
+  window.__benchmark = async (durationMs = 5000, warmupMs = 2000) => {
+    durationMs = Math.max(1000, Number(durationMs) || 5000);
+    warmupMs = Math.max(0, Number(warmupMs) || 2000);
+    await settle(8);
+    await new Promise((r) => setTimeout(r, warmupMs));
+    const intervals = [];
+    let last = performance.now();
+    const started = last;
+    await new Promise((resolve) => {
+      const sample = (now) => {
+        const dt = now - last;
+        last = now;
+        if (dt > 0 && dt < 500) intervals.push(dt);
+        if (now - started >= durationMs) resolve();
+        else requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    if (intervals.length < 10) return { ok: false, reason: 'not enough samples', quality: G.quality.name };
+    const sorted = [...intervals].sort((a, b) => a - b);
+    const slowest = sorted.slice(Math.floor(sorted.length * 0.99));
+    const avgMs = intervals.reduce((sum, value) => sum + value, 0) / intervals.length;
+    const lowMs = slowest.reduce((sum, value) => sum + value, 0) / slowest.length;
+    const render = G.render?.stats ? G.render.stats() : {};
+    const state = G.game?.debugState ? G.game.debugState() : null;
+    return {
+      ok: true,
+      quality: G.quality.name,
+      durationMs,
+      warmupMs,
+      samples: intervals.length,
+      avgFps: +(1000 / avgMs).toFixed(1),
+      onePercentLowFps: +(1000 / lowMs).toFixed(1),
+      avgFrameMs: +avgMs.toFixed(2),
+      calls: render.calls ?? null,
+      tris: render.tris ?? null,
+      geometries: render.geometries ?? null,
+      textures: render.textures ?? null,
+      cpuMs: render.cpuMs ?? null,
+      gpuMs: render.gpuMs ?? null,
+      lights: render.lights ?? null,
+      halos: render.halos ?? null,
+      cascades: render.cascades ?? null,
+      resolution: G.resolution(),
+      resolutionMode: G.resolutionMode(),
+      activeVehicles: G.vehicles?.list?.filter((v) => !v._parked).length ?? null,
+      activePeds: state?.peds ?? null,
+      errors: window.__errors.length,
+    };
+  };
 
   window.__tod = (name) => G.tod.set(name);
   if (testMode) {

@@ -30,9 +30,9 @@ const PAD = { DEAD: 0.16, TRIG: 0.06, TRIG_ON: 0.3, LOOK: 1000, LOOK_Y: 0.68, EX
 //   SPREAD    a swipe's movement is paid out evenly over this many packet intervals (the interval is measured as
 //             packets arrive, 8 to 50 ms) instead of all in the frame its packet lands in. Packets and frames are not
 //             in step: a phone that reports 30 moves a second gives every other frame nothing, and the view turns,
-//             stops, turns. Measured with tools/phone.mjs on a steady swipe: paid out in its own frame, half of all
-//             frames had no turn at all. The cost is half an interval of delay on average.
-const REMOTE = { STALE: 450, SPREAD: 1 };
+//             stops, turns. The default pays each packet into the next frame once, avoiding fixed-step look lag.
+//             ?phonespread=N can intentionally spread it over N packet intervals for a smoother test.
+const REMOTE = { STALE: 450, SPREAD: 0 };
 
 export function makeInput(canvas, opts = {}) {
   const keys = new Set(), pressed = new Set();

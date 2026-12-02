@@ -163,7 +163,7 @@ export function makePhone(G) {
     // the state goes out when it changes (at most every 60 ms, a change of layout at once) and once a second regardless
     const s = state(); if (api.rtt != null) s.rtt = Math.round(api.rtt);
     const json = JSON.stringify(s), modeChanged = !lastSent.includes(`"mode":"${s.mode}"`);
-    if ((json !== lastSent && (modeChanged || now - lastAt > 60)) || now - lastAt > 1000) { lastSent = json; lastAt = now; socket.emit('feedback', s); }
+    if ((json !== lastSent && (modeChanged || now - lastAt > 33)) || now - lastAt > 1000) { lastSent = json; lastAt = now; socket.emit('feedback', s); }
   };
   api.state = state;
   return api;

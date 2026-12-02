@@ -1,6 +1,6 @@
-# GTA Times Square
+# KP: Times Square
 
-An open-world driving and shooting game set in Times Square, New York, that runs in the browser. It is built with [three.js](https://threejs.org/).
+KP: Times Square is an open-world driving and shooting game set in Times Square, New York, that runs in the browser. It is built with [three.js](https://threejs.org/).
 
 ![Driving down 42nd Street](screenshots/driving.jpg)
 ![Times Square at night](screenshots/times-square-night.jpg)
@@ -16,6 +16,28 @@ cd GTA-Times-Square
 pnpm install
 pnpm dev
 ```
+
+For environments without pnpm:
+
+```bash
+npm install
+npm run dev
+```
+
+Production build and repository self-check:
+
+```bash
+npm run build
+npm test
+```
+
+Browser benchmark hook, used after the page is ready:
+
+```js
+await window.__benchmark(5000, 2000)
+```
+
+The benchmark returns average FPS, 1% low FPS, frame time, draw calls, triangles, CPU/GPU cost, resolution, lights, halos, active entities, and harness errors.
 
 Open the address that `pnpm dev` prints, usually http://localhost:5173, and click **Enter Times Square**. The first load takes a few seconds.
 

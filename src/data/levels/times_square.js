@@ -403,7 +403,7 @@ const shots = {
 
 export const level = {
   id: 'times_square', name: 'Times Square', seed: SEED, curbH: CURB_H,
-  brand: { name: 'GTA Times Square', logo: '/assets/ui/times-square-title.webp' },
+  brand: { name: 'KP: Times Square', logo: '/assets/ui/kp-times-square-title.svg' },
   // true north on the ground, [x, z]: Manhattan's avenues run 29 degrees east of north (uptown is -Z, west is -X), so
   // true north lies 29 degrees to the west of uptown (the map's N marker: src/game/hud.js)
   trueNorth: [-Math.sin(29 * Math.PI / 180), -Math.cos(29 * Math.PI / 180)],

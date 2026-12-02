@@ -47,11 +47,21 @@ export function makeEvents() {
 const TIERS = {
   low: { name: 'low', scale: 0.7, shadow: 2048, cascades: 2, ao: false, planar: 0.5, bloom: true, volumetric: false, msaa: 0 },
   medium: { name: 'medium', scale: 0.85, shadow: 2048, cascades: 3, ao: true, planar: 0.5, bloom: true, volumetric: true, msaa: 2 },
-  high: { name: 'high', scale: 1, shadow: 4096, cascades: 3, ao: true, planar: 0.75, bloom: true, volumetric: true, msaa: 4 },
-  ultra: { name: 'ultra', scale: 1, shadow: 4096, cascades: 4, ao: true, planar: 1, bloom: true, volumetric: true, msaa: 4 },
+  high: { name: 'high', scale: 1, shadow: 4096, cascades: 3, ao: true, planar: 0.5, bloom: true, volumetric: true, msaa: 4 },
+  ultra: { name: 'ultra', scale: 1, shadow: 4096, cascades: 4, ao: true, planar: 0.5, bloom: true, volumetric: true, msaa: 4 },
 };
 TIERS.test = { ...TIERS.ultra, name: 'test' };
+TIERS.cinematic = { ...TIERS.ultra, name: 'cinematic', shadow: 4096, cascades: 4, planar: 0.5, bloom: true, volumetric: true, msaa: 4 };
 export function pickQuality(name) { return { ...(TIERS[name] || TIERS.high) }; }
+
+export function autoQuality() {
+  if (typeof navigator === 'undefined') return 'high';
+  const cores = Number(navigator.hardwareConcurrency || 4);
+  const memory = Number(navigator.deviceMemory || 4);
+  if (cores <= 4 || memory <= 4) return 'low';
+  if (cores <= 8 || memory <= 8) return 'medium';
+  return 'high';
+}
 
 export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
